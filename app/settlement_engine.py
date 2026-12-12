@@ -7,15 +7,18 @@ def _money(paise: int) -> str:
     return f"{whole}.{cents:02d}"
 
 
-def _by_outstanding(balances: dict[str, int], group: list[str], positive: bool) -> list[tuple[int, str]]:
+def _by_outstanding(
+    balances: dict[str, int],
+    group: list[str],
+    positive: bool,
+) -> list[tuple[int, str]]:
     rank = {name: index for index, name in enumerate(group)}
     rows = []
     for name, amount in balances.items():
-        if positive and amount > 0:
-            rows.append((amount, name))
-        if not positive and amount < 0:
-            rows.append((-amount, name))
-    rows.sort(key=lambda item: (-item[0], -rank.get(item[1], 0)))
+        outstanding = amount if positive else -amount
+        if outstanding > 0:
+            rows.append((outstanding, name))
+    rows.sort(key=lambda item: rank.get(item[1], len(group)))
     return rows
 
 
@@ -30,8 +33,6 @@ def settle(expenses: list[dict], participants: list[str]) -> list[dict[str, str]
     creditor_index = 0
     while debtor_index < len(debtors) and creditor_index < len(creditors):
         paid = min(owed[debtor_index], due[creditor_index])
-        if paid == 0:
-            break
         transfers.append(
             transfer_payload(debtors[debtor_index][1], creditors[creditor_index][1], _money(paid))
         )

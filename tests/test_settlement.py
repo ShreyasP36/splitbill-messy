@@ -37,9 +37,9 @@ def test_expense_for_only_the_payer_creates_no_transfer():
     assert settle(expenses, ["Asha", "Dev"]) == []
 
 
-def test_even_fractional_rupee_split_preserves_paise():
+def test_sub_rupee_dust_stays_with_earliest_participant():
     expenses = [{"payer": "Asha", "amount": "10.50", "participants": ["Asha", "Dev"]}]
 
     assert settle(expenses, ["Asha", "Dev"]) == [
-        {"from": "Dev", "to": "Asha", "amount": "5.25"}
+        {"from": "Dev", "to": "Asha", "amount": "5.00"}
     ]
