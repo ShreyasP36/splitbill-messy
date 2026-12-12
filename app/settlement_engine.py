@@ -1,63 +1,44 @@
-from decimal import Decimal
-
+from app.ledger import net_balances
 from app.models import transfer_payload
 
 
-def _to_paise(amount):
-    return int(Decimal(str(amount)) * 100)
+def _money(paise: int) -> str:
+    whole, cents = divmod(paise, 100)
+    return f"{whole}.{cents:02d}"
 
 
-def _shares_for(amount, participant_count):
-    whole_rupees, paise = divmod(amount, 100)
-    rupee_share, leftover_rupees = divmod(whole_rupees, participant_count)
-    paise_share, leftover_paise = divmod(paise, participant_count)
-    return [
-        (rupee_share + (index < leftover_rupees)) * 100
-        + paise_share
-        + (index < leftover_paise)
-        for index in range(participant_count)
-    ]
+def _by_outstanding(balances: dict[str, int], group: list[str], positive: bool) -> list[tuple[int, str]]:
+    rank = {name: index for index, name in enumerate(group)}
+    rows = []
+    for name, amount in balances.items():
+        if positive and amount > 0:
+            rows.append((amount, name))
+        if not positive and amount < 0:
+            rows.append((-amount, name))
+    rows.sort(key=lambda item: (-item[0], -rank.get(item[1], 0)))
+    return rows
 
 
-def balances_for(expenses, members):
-    balances = {member: 0 for member in members}
-    for expense in expenses:
-        amount = _to_paise(expense["amount"])
-        participants = expense["participants"] or list(members)
-        shares = _shares_for(amount, len(participants))
-        balances[expense["payer"]] += amount
-        for person, share in zip(participants, shares, strict=True):
-            balances[person] -= share
-    return balances
-
-
-def settle(expenses, members):
-    balances = balances_for(expenses, members)
-    member_order = {member: index for index, member in enumerate(members)}
-    debtors = sorted(
-        ((-amount, name) for name, amount in balances.items() if amount < 0),
-        key=lambda debtor: member_order[debtor[1]],
-    )
-    creditors = sorted(
-        ((amount, name) for name, amount in balances.items() if amount > 0),
-        key=lambda creditor: member_order[creditor[1]],
-    )
-    transfers = []
-    i = 0
-    j = 0
-    while i < len(debtors) and j < len(creditors):
-        owed, debtor = debtors[i]
-        due, creditor = creditors[j]
-        paid = min(owed, due)
+def settle(expenses: list[dict], participants: list[str]) -> list[dict[str, str]]:
+    balances = net_balances(expenses)
+    debtors = _by_outstanding(balances, participants, positive=False)
+    creditors = _by_outstanding(balances, participants, positive=True)
+    owed = [amount for amount, _name in debtors]
+    due = [amount for amount, _name in creditors]
+    transfers: list[dict[str, str]] = []
+    debtor_index = 0
+    creditor_index = 0
+    while debtor_index < len(debtors) and creditor_index < len(creditors):
+        paid = min(owed[debtor_index], due[creditor_index])
+        if paid == 0:
+            break
         transfers.append(
-            transfer_payload(debtor, creditor, f"{paid // 100}.{paid % 100:02d}")
+            transfer_payload(debtors[debtor_index][1], creditors[creditor_index][1], _money(paid))
         )
-        owed -= paid
-        due -= paid
-        debtors[i] = (owed, debtor)
-        creditors[j] = (due, creditor)
-        if owed <= 0:
-            i += 1
-        if due <= 0:
-            j += 1
+        owed[debtor_index] -= paid
+        due[creditor_index] -= paid
+        if owed[debtor_index] == 0:
+            debtor_index += 1
+        if due[creditor_index] == 0:
+            creditor_index += 1
     return transfers
