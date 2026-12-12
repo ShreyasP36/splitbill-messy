@@ -1,15 +1,22 @@
-def to_float(value):
-    if isinstance(value, str):
-        value = value.strip().replace("Rs", "").replace("₹", "")
-    return float(value)
+import re
+from decimal import Decimal
+
+from app.exceptions import InvalidRequestError
+
+_RUPEE_AMOUNT = re.compile(r"[0-9]+\.[0-9]{2}\Z")
 
 
-def round_rupees(value):
-    return round(to_float(value), 2)
+def parse_amount(value):
+    if not isinstance(value, str):
+        raise InvalidRequestError("amount")
+    amount_text = value.strip()
+    if _RUPEE_AMOUNT.fullmatch(amount_text) is None:
+        raise InvalidRequestError("amount")
+    amount = Decimal(amount_text)
+    if amount <= 0:
+        raise InvalidRequestError("amount")
+    return amount
 
 
-def as_money(value):
-    # Sometimes a string, sometimes a float. Callers guess.
-    if isinstance(value, str):
-        return f"{round_rupees(value):.2f}"
-    return round(value, 2)
+def format_amount(amount):
+    return f"{amount:.2f}"

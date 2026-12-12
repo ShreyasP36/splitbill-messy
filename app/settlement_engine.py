@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+from app.models import transfer_payload
+
 
 def _to_paise(amount):
     return int(Decimal(str(amount)) * 100)
@@ -48,7 +50,7 @@ def settle(expenses, members):
         due, creditor = creditors[j]
         paid = min(owed, due)
         transfers.append(
-            {"from": debtor, "to": creditor, "amount": f"{paid // 100}.{paid % 100:02d}"}
+            transfer_payload(debtor, creditor, f"{paid // 100}.{paid % 100:02d}")
         )
         owed -= paid
         due -= paid
